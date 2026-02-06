@@ -1,0 +1,14 @@
+numpy
+pandas 
+nltk 
+regex
+spacy
+scikit-learn
+transformers 
+torch 
+datasets
+lime
+newsapi-python 
+requests
+python-dotenv
+accelerate

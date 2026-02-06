@@ -1,0 +1,14 @@
+# Virtual Environment
+bin/
+include/
+lib/
+share/
+pyvenv.cfg
+*.pyc
+__pycache__/
+
+# Large data/models (if any)
+*.pth
+*.bin
+*.zip
+*.csv
