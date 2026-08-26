@@ -1,23 +1,57 @@
 import pandas as pd
 
-real=pd.read_csv("data/True.csv")
-fake=pd.read_csv("data/Fake.csv")
+# Load original datasets
+real = pd.read_csv("data/True.csv")
+fake = pd.read_csv("data/Fake.csv")
 
-real['labels']=0
-fake['labels']=1
+# Assign labels
+real["labels"] = 0
+fake["labels"] = 1
 
-real["content"] = real["title"].astype(str) + " " + real["text"].astype(str)
-fake["content"] = fake["title"].astype(str) + " " + fake["text"].astype(str)
+# Combine title + article text
+real["content"] = (
+    real["title"].fillna("").astype(str)
+    + " "
+    + real["text"].fillna("").astype(str)
+)
 
-
-df = pd.concat([real, fake], axis=0)
-
-df = df.sample(frac=1, random_state=42).reset_index(drop=True)
+fake["content"] = (
+    fake["title"].fillna("").astype(str)
+    + " "
+    + fake["text"].fillna("").astype(str)
+)
 
 # Keep only required columns
-df = df[["content", "labels"]]
+real = real[["content", "labels"]]
+fake = fake[["content", "labels"]]
 
-# Save final dataset
+# Combine
+df = pd.concat([real, fake], ignore_index=True)
+
+# Remove exact duplicate articles
+before = len(df)
+
+df = df.drop_duplicates(
+    subset=["content"],
+    keep="first"
+).reset_index(drop=True)
+
+after = len(df)
+
+# Shuffle
+df = df.sample(
+    frac=1,
+    random_state=42
+).reset_index(drop=True)
+
+# Save
 df.to_csv("data/news.csv", index=False)
 
-print("Dataset prepared:", df.shape)
+print("Dataset prepared successfully.")
+print("Before deduplication:", before)
+print("After deduplication :", after)
+print("Duplicates removed  :", before - after)
+print("Final dataset size  :", len(df))
+
+print("\nLabel distribution:")
+print(df["labels"].value_counts())

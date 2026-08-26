@@ -1,4 +1,5 @@
 import pandas as pd
+import torch
 from datasets import Dataset
 from transformers import (
     AutoTokenizer,
@@ -9,15 +10,58 @@ from transformers import (
 
 MODEL_NAME = "distilbert-base-uncased"
 
-# Load dataset
-df = pd.read_csv("data/news.csv")
-df = df.sample(frac=1, random_state=42).reset_index(drop=True)
+# --------------------------------------------------
+# 1. Select device
+# --------------------------------------------------
 
-dataset = Dataset.from_pandas(df)
+if torch.backends.mps.is_available():
+    device = "mps"
+elif torch.cuda.is_available():
+    device = "cuda"
+else:
+    device = "cpu"
+
+print(f"Using device: {device}")
+
+
+# --------------------------------------------------
+# 2. Load the SAME train/test split used by TF-IDF
+# --------------------------------------------------
+
+train_df = pd.read_csv("data/train.csv")
+test_df = pd.read_csv("data/test.csv")
+
+print(f"Training samples: {len(train_df)}")
+print(f"Testing samples: {len(test_df)}")
+
+
+# --------------------------------------------------
+# 3. Convert pandas → Hugging Face Dataset
+# --------------------------------------------------
+
+train_dataset = Dataset.from_pandas(
+    train_df[["content", "labels"]],
+    preserve_index=False
+)
+
+test_dataset = Dataset.from_pandas(
+    test_df[["content", "labels"]],
+    preserve_index=False
+)
+
+
+# --------------------------------------------------
+# 4. Load tokenizer
+# --------------------------------------------------
 
 tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
 
-def tokenize_fn(batch):
+
+# --------------------------------------------------
+# 5. Tokenization
+# --------------------------------------------------
+
+def tokenize_function(batch):
     return tokenizer(
         batch["content"],
         truncation=True,
@@ -25,34 +69,70 @@ def tokenize_fn(batch):
         max_length=256
     )
 
-dataset = dataset.map(tokenize_fn, batched=True)
-dataset = dataset.train_test_split(test_size=0.2)
+
+train_dataset = train_dataset.map(
+    tokenize_function,
+    batched=True
+)
+
+test_dataset = test_dataset.map(
+    tokenize_function,
+    batched=True
+)
+
+
+# --------------------------------------------------
+# 6. Load pretrained DistilBERT
+# --------------------------------------------------
 
 model = AutoModelForSequenceClassification.from_pretrained(
-    MODEL_NAME, num_labels=2
+    MODEL_NAME,
+    num_labels=2
 )
+
+
+# --------------------------------------------------
+# 7. Training configuration
+# --------------------------------------------------
 
 training_args = TrainingArguments(
     output_dir="bert_output",
-    per_device_train_batch_size=8,
-    per_device_eval_batch_size=8,
     num_train_epochs=2,
     learning_rate=2e-5,
+    per_device_train_batch_size=8,
+    per_device_eval_batch_size=8,
     logging_steps=100,
-    save_steps=500,
-    report_to="none"
+    save_strategy="epoch",
+    report_to="none",
+    
 )
+
+# --------------------------------------------------
+# 8. Trainer
+# --------------------------------------------------
 
 trainer = Trainer(
     model=model,
     args=training_args,
-    train_dataset=dataset["train"],
-    eval_dataset=dataset["test"]
+    train_dataset=train_dataset,
+    eval_dataset=test_dataset,
+    processing_class=tokenizer
 )
 
+
+# --------------------------------------------------
+# 9. Train
+# --------------------------------------------------
+
 trainer.train()
+
+
+# --------------------------------------------------
+# 10. Save model + tokenizer
+# --------------------------------------------------
 
 trainer.save_model("models/bert_fakenews")
 tokenizer.save_pretrained("models/bert_fakenews")
 
-print("BERT model trained and saved successfully.")
+print("\nBERT training completed successfully.")
+print("Model saved to: models/bert_fakenews")
